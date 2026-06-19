@@ -5,108 +5,83 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Standing Waves – String Harmonics</title>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    body {
-      background: #fef9ec;
-      font-family: Georgia, 'Times New Roman', serif;
-      padding: 28px 20px 36px;
+    :root {
+      --bg: #ffffff;
+      --surface: #f4f3ee;
+      --text: #1a1a18;
+      --muted: #5f5e5a;
+      --axis: rgba(136,135,128,0.35);
+      --wave: #378ADD;
+      --node: #E24B4A;
+      --antinode: #1D9E75;
     }
-
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a1a18;
+        --surface: #26261f;
+        --text: #ededea;
+        --muted: #a8a79f;
+        --axis: rgba(180,178,169,0.3);
+        --wave: #85B7EB;
+        --node: #F09595;
+        --antinode: #5DCAA5;
+      }
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding: 20px 20px 28px;
+    }
     h1 {
       text-align: center;
-      font-size: 20px;
-      font-weight: normal;
-      color: #333;
-      letter-spacing: 0.4px;
-      margin-bottom: 22px;
+      font-size: 16px;
+      font-weight: 500;
+      margin-bottom: 16px;
     }
-
-    .panels {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      max-width: 780px;
-      margin: 0 auto;
-    }
-
-    .panel {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      background: rgba(255,255,255,0.55);
-      border-radius: 10px;
-      padding: 10px 18px 10px 12px;
-      box-shadow: 0 1px 5px rgba(0,0,0,0.07);
-    }
-
-    canvas {
-      display: block;
-      flex-shrink: 0;
-      border-radius: 6px;
-    }
-
-    .info {
-      width: 155px;
-      flex-shrink: 0;
-    }
-
-    .n-val   { font-size: 20px; color: #7b3fb0; font-style: italic; margin-bottom: 3px; }
-    .h-name  { font-size: 17px; color: #d4720a; font-weight: bold; line-height: 1.25; }
-    .lambda  { font-size: 15px; color: #444;    font-style: italic; margin-top: 6px; }
-
+    .panels { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 0 auto; }
+    .panel  { display: flex; align-items: center; gap: 14px; }
+    canvas  { display: block; flex-shrink: 0; border-radius: 8px; }
+    .info   { width: 160px; flex-shrink: 0; }
+    .n-val  { font-size: 14px; color: var(--muted); font-style: italic; margin-bottom: 2px; }
+    .h-name { font-size: 14px; font-weight: 500; }
+    .lambda { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 4px; }
+    .legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); max-width: 760px; margin: 12px auto 0; }
+    .dot    { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: 1px; margin-right: 5px; }
     .controls {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 18px;
-      margin: 18px auto 0;
-      max-width: 780px;
+      display: flex; align-items: center; justify-content: center;
+      gap: 18px; margin: 14px auto 0; max-width: 760px;
     }
-
     button {
-      background: #5a3e8a;
-      color: #fff;
-      border: none;
-      border-radius: 7px;
-      padding: 7px 20px;
-      font-size: 14px;
-      font-family: Georgia, serif;
-      cursor: pointer;
-      letter-spacing: 0.3px;
-      transition: background 0.15s;
+      background: var(--wave); color: #fff; border: none;
+      border-radius: 6px; padding: 6px 16px; font-size: 13px; cursor: pointer;
     }
-    button:hover { background: #7b58b5; }
-
-    label { color: #555; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-
-    input[type=range] {
-      width: 110px;
-      accent-color: #5a3e8a;
-      cursor: pointer;
-    }
+    label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    input[type=range] { width: 100px; cursor: pointer; accent-color: var(--wave); }
   </style>
 </head>
 <body>
 
-<h1>Standing Waves on a String (Fixed–Fixed Endpoints)</h1>
-
+<h1>Standing Waves on a String — Fixed–Fixed Endpoints</h1>
 <div class="panels" id="panels"></div>
-
+<div class="legend">
+  <span><span class="dot" style="background:var(--node)"></span>Node — never moves</span>
+  <span><span class="dot" style="background:var(--antinode)"></span>Antinode — max swing</span>
+</div>
 <div class="controls">
   <button id="playBtn">⏸ Pause</button>
   <label>Speed <input type="range" id="speedSlider" min="0.2" max="4" step="0.05" value="1.2" /></label>
 </div>
 
 <script>
-  /* ── layout constants ── */
-  const CW   = 530;   // canvas width
-  const CH   = 162;   // canvas height
-  const PAD  = 54;    // horizontal padding (left & right)
-  const SL   = CW - PAD * 2;  // string length in px
-  const CY   = CH / 2;        // centre y
-  const AMP  = 54;    // max amplitude in px
-  const NR   = 13.5;  // node-circle radius
+  const CW  = 530;
+  const CH  = 130;
+  const PAD = 40;
+  const SL  = CW - PAD * 2;
+  const CY  = CH / 2;
+  const AMP = 44;
 
   const HARMONICS = [
     { n: 1, name: 'First Harmonic',  lam: 'λ = 2L' },
@@ -114,9 +89,9 @@
     { n: 3, name: 'Third Harmonic',  lam: 'λ = 2L / 3' },
   ];
 
-  const canvases = [];
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 
-  /* ── build DOM ── */
+  const canvases = [];
   const panelsDiv = document.getElementById('panels');
 
   HARMONICS.forEach(h => {
@@ -140,116 +115,79 @@
     panelsDiv.appendChild(panel);
   });
 
-  /* ── helpers ── */
   const nodeX     = (n, k) => PAD + (k / n) * SL;
   const antinodeX = (n, k) => PAD + ((2 * k + 1) / (2 * n)) * SL;
 
-  /* ── draw one canvas frame ── */
   function drawFrame(cv, n, t) {
-    const ctx  = cv.getContext('2d');
-    ctx.clearRect(0, 0, CW, CH);
+    const ctx = cv.getContext('2d');
 
-    /* ruled-paper lines */
-    ctx.strokeStyle = 'rgba(180,190,210,0.28)';
-    ctx.lineWidth   = 1;
-    const lineGap = 20;
-    for (let y = lineGap; y < CH; y += lineGap) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CW, y); ctx.stroke();
-    }
+    ctx.fillStyle = css('--surface');
+    ctx.fillRect(0, 0, CW, CH);
 
-    /* envelope (faint) */
+    // faint envelope
     [1, -1].forEach(sign => {
       ctx.beginPath();
-      for (let i = 0; i <= 500; i++) {
-        const px = (i / 500) * SL;
+      for (let i = 0; i <= 400; i++) {
+        const px = (i / 400) * SL;
         const py = sign * AMP * Math.sin(n * Math.PI * px / SL);
-        i === 0
-          ? ctx.moveTo(PAD + px, CY - py)
-          : ctx.lineTo(PAD + px, CY - py);
+        i === 0 ? ctx.moveTo(PAD + px, CY - py) : ctx.lineTo(PAD + px, CY - py);
       }
-      ctx.strokeStyle = 'rgba(200,50,50,0.13)';
-      ctx.lineWidth   = 2;
+      ctx.strokeStyle = css('--axis');
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     });
 
-    /* rest line */
+    // axis
     ctx.beginPath();
     ctx.moveTo(PAD, CY);
     ctx.lineTo(PAD + SL, CY);
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth   = 1.6;
+    ctx.strokeStyle = css('--axis');
+    ctx.lineWidth = 1;
     ctx.stroke();
 
-    /* animated standing wave */
+    // animated wave
     const cosT = Math.cos(t * 2.5);
     ctx.beginPath();
-    for (let i = 0; i <= 500; i++) {
-      const px = (i / 500) * SL;
+    for (let i = 0; i <= 400; i++) {
+      const px = (i / 400) * SL;
       const py = AMP * Math.sin(n * Math.PI * px / SL) * cosT;
-      i === 0
-        ? ctx.moveTo(PAD + px, CY - py)
-        : ctx.lineTo(PAD + px, CY - py);
+      i === 0 ? ctx.moveTo(PAD + px, CY - py) : ctx.lineTo(PAD + px, CY - py);
     }
-    ctx.strokeStyle = '#cc1111';
-    ctx.lineWidth   = 2.8;
-    ctx.lineJoin    = 'round';
+    ctx.strokeStyle = css('--wave');
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
-    /* nodes */
+    // nodes — red dots on axis
+    ctx.fillStyle = css('--node');
     for (let k = 0; k <= n; k++) {
-      const x = nodeX(n, k);
-
       ctx.beginPath();
-      ctx.arc(x, CY, NR, 0, 2 * Math.PI);
-      ctx.strokeStyle = '#7b3fb0';
-      ctx.lineWidth   = 2.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(x, CY, 4.8, 0, 2 * Math.PI);
-      ctx.fillStyle = '#7b3fb0';
+      ctx.arc(nodeX(n, k), CY, 5, 0, 2 * Math.PI);
       ctx.fill();
-
-      ctx.fillStyle   = '#777';
-      ctx.font        = 'bold 12.5px Georgia';
-      ctx.textAlign   = 'center';
-      ctx.fillText('N', x, CY - NR - 8);
     }
 
-    /* antinodes */
+    // antinodes — green dots on the wave
+    ctx.fillStyle = css('--antinode');
     for (let k = 0; k < n; k++) {
-      const x = antinodeX(n, k);
-
+      const x  = antinodeX(n, k);
+      const py = AMP * Math.sin(n * Math.PI * (x - PAD) / SL) * cosT;
       ctx.beginPath();
-      ctx.arc(x, CY, 5.5, 0, 2 * Math.PI);
-      ctx.fillStyle = '#7b3fb0';
+      ctx.arc(x, CY - py, 5, 0, 2 * Math.PI);
       ctx.fill();
-
-      ctx.fillStyle = '#777';
-      ctx.font      = 'bold 12.5px Georgia';
-      ctx.textAlign = 'center';
-      ctx.fillText('A', x, CY - 18);
     }
   }
 
-  /* ── animation loop ── */
-  let running  = true;
-  let t        = 0;
-  let lastTs   = null;
+  let running = true, t = 0, lastTs = null;
   const slider = document.getElementById('speedSlider');
 
   function frame(ts) {
-    if (lastTs !== null && running) {
-      t += ((ts - lastTs) / 1000) * parseFloat(slider.value);
-    }
+    if (lastTs !== null && running) t += ((ts - lastTs) / 1000) * parseFloat(slider.value);
     lastTs = ts;
     HARMONICS.forEach((h, i) => drawFrame(canvases[i], h.n, t));
     requestAnimationFrame(frame);
   }
-
   requestAnimationFrame(frame);
 
-  /* ── play / pause ── */
   const playBtn = document.getElementById('playBtn');
   playBtn.addEventListener('click', () => {
     running = !running;

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Closed Pipe – Odd Harmonics</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f4f3ee;
+      --text: #1a1a18;
+      --muted: #5f5e5a;
+      --axis: rgba(136,135,128,0.35);
+      --wall: rgba(136,135,128,0.6);
+      --wave: #378ADD;
+      --node: #E24B4A;
+      --antinode: #1D9E75;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a1a18;
+        --surface: #26261f;
+        --text: #ededea;
+        --muted: #a8a79f;
+        --axis: rgba(180,178,169,0.3);
+        --wall: rgba(180,178,169,0.55);
+        --wave: #85B7EB;
+        --node: #F09595;
+        --antinode: #5DCAA5;
+      }
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding: 20px 20px 28px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 16px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    .panels { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 0 auto; }
+    .panel  { display: flex; align-items: center; gap: 14px; }
+    canvas  { display: block; flex-shrink: 0; border-radius: 8px; }
+    .info   { width: 160px; flex-shrink: 0; }
+    .n-val  { font-size: 14px; color: var(--muted); font-style: italic; margin-bottom: 2px; }
+    .h-name { font-size: 14px; font-weight: 500; }
+    .lambda { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 4px; }
+    .legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); max-width: 760px; margin: 12px auto 0; }
+    .dot    { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: 1px; margin-right: 5px; }
+    .controls {
+      display: flex; align-items: center; justify-content: center;
+      gap: 18px; margin: 14px auto 0; max-width: 760px;
+    }
+    button {
+      background: var(--wave); color: #fff; border: none;
+      border-radius: 6px; padding: 6px 16px; font-size: 13px; cursor: pointer;
+    }
+    label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    input[type=range] { width: 100px; cursor: pointer; accent-color: var(--wave); }
+  </style>
+</head>
+<body>
+
+<h1>Closed Pipe — Closed–Open Endpoints</h1>
+<p class="subtitle">Only odd harmonics are supported &nbsp;·&nbsp; closed end ◀ left &nbsp;·&nbsp; open end right ▶</p>
+
+<div class="panels" id="panels"></div>
+
+<div class="legend">
+  <span><span class="dot" style="background:var(--node)"></span>Node — no displacement</span>
+  <span><span class="dot" style="background:var(--antinode)"></span>Antinode — max displacement</span>
+</div>
+<div class="controls">
+  <button id="playBtn">⏸ Pause</button>
+  <label>Speed <input type="range" id="speedSlider" min="0.2" max="4" step="0.05" value="1.2" /></label>
+</div>
+
+<script>
+  const CW  = 530;
+  const CH  = 130;
+  const PAD = 40;
+  const SL  = CW - PAD * 2;
+  const CY  = CH / 2;
+  const AMP = 44;
+
+  // Closed-open pipe: only odd harmonics (n = 1, 3, 5, ...)
+  // Mode index m=1,2,3 maps to physical harmonic n = 2m-1
+  // Wave shape: sin((2m-1)·π·x / (2·SL)) · cos(ωt)
+  //   x=0  (closed end): node      sin(0)=0
+  //   x=SL (open end):   antinode  sin((2m-1)·π/2)=±1
+  const HARMONICS = [
+    { m: 1, physN: 1, name: '1st Harmonic', lam: 'λ = 4L'     },
+    { m: 2, physN: 3, name: '3rd Harmonic', lam: 'λ = 4L / 3' },
+    { m: 3, physN: 5, name: '5th Harmonic', lam: 'λ = 4L / 5' },
+  ];
+
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  const canvases = [];
+  const panelsDiv = document.getElementById('panels');
+
+  HARMONICS.forEach(h => {
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+
+    const cv = document.createElement('canvas');
+    cv.width  = CW;
+    cv.height = CH;
+    canvases.push(cv);
+
+    const info = document.createElement('div');
+    info.className = 'info';
+    info.innerHTML =
+      `<div class="n-val">n = ${h.physN}</div>` +
+      `<div class="h-name">${h.name}</div>` +
+      `<div class="lambda">${h.lam}</div>`;
+
+    panel.appendChild(cv);
+    panel.appendChild(info);
+    panelsDiv.appendChild(panel);
+  });
+
+  function drawFrame(cv, m, t) {
+    const ctx = cv.getContext('2d');
+    // wave number in canvas-pixel space
+    const k = (2 * m - 1) * Math.PI / (2 * SL);
+
+    ctx.fillStyle = css('--surface');
+    ctx.fillRect(0, 0, CW, CH);
+
+    // closed-end wall (left side)
+    ctx.fillStyle = css('--wall');
+    ctx.fillRect(PAD - 5, CY - AMP - 8, 5, (AMP + 8) * 2);
+
+    // faint envelope ±A·sin(k·px)
+    [1, -1].forEach(sign => {
+      ctx.beginPath();
+      for (let i = 0; i <= 400; i++) {
+        const px = (i / 400) * SL;
+        const py = sign * AMP * Math.sin(k * px);
+        i === 0 ? ctx.moveTo(PAD + px, CY - py) : ctx.lineTo(PAD + px, CY - py);
+      }
+      ctx.strokeStyle = css('--axis');
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+
+    // axis (equilibrium line)
+    ctx.beginPath();
+    ctx.moveTo(PAD, CY);
+    ctx.lineTo(PAD + SL, CY);
+    ctx.strokeStyle = css('--axis');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // animated wave: A·sin(k·px)·cos(ωt)
+    const cosT = Math.cos(t * 2.5);
+    ctx.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const px = (i / 400) * SL;
+      const py = AMP * Math.sin(k * px) * cosT;
+      i === 0 ? ctx.moveTo(PAD + px, CY - py) : ctx.lineTo(PAD + px, CY - py);
+    }
+    ctx.strokeStyle = css('--wave');
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // nodes at px = j·2SL/(2m-1) for j = 0..m-1
+    ctx.fillStyle = css('--node');
+    for (let j = 0; j < m; j++) {
+      const px = j * 2 * SL / (2 * m - 1);
+      ctx.beginPath();
+      ctx.arc(PAD + px, CY, 5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+
+    // antinodes at px = (2j+1)·SL/(2m-1) for j = 0..m-1
+    ctx.fillStyle = css('--antinode');
+    for (let j = 0; j < m; j++) {
+      const px = (2 * j + 1) * SL / (2 * m - 1);
+      const py = AMP * Math.sin(k * px) * cosT;
+      ctx.beginPath();
+      ctx.arc(PAD + px, CY - py, 5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  let running = true, t = 0, lastTs = null;
+  const slider = document.getElementById('speedSlider');
+
+  function frame(ts) {
+    if (lastTs !== null && running) t += ((ts - lastTs) / 1000) * parseFloat(slider.value);
+    lastTs = ts;
+    HARMONICS.forEach((h, i) => drawFrame(canvases[i], h.m, t));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  const playBtn = document.getElementById('playBtn');
+  playBtn.addEventListener('click', () => {
+    running = !running;
+    playBtn.textContent = running ? '⏸ Pause' : '▶ Play';
+    if (running) lastTs = null;
+  });
+</script>
+</body>
+</html>
