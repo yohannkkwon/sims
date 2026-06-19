@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Standing vs Traveling Waves</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f3ee;
+    --text: #1a1a18;
+    --muted: #5f5e5a;
+    --axis: rgba(136,135,128,0.35);
+    --wave: #378ADD;
+    --node: #E24B4A;
+    --antinode: #1D9E75;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --surface: #26261f;
+      --text: #ededea;
+      --muted: #a8a79f;
+      --axis: rgba(180,178,169,0.3);
+      --wave: #85B7EB;
+      --node: #F09595;
+      --antinode: #5DCAA5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .block { margin-bottom: 20px; }
+  .head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .title { font-size: 16px; font-weight: 500; }
+  .sub { font-size: 13px; color: var(--muted); }
+  canvas {
+    width: 100%;
+    height: 130px;
+    display: block;
+    background: var(--surface);
+    border-radius: 8px;
+  }
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: 1px; margin-right: 5px; }
+</style>
+</head>
+<body>
+  <div class="block">
+    <div class="head">
+      <span class="title">Traveling wave</span>
+      <span class="sub">— the whole pattern moves &rarr;</span>
+    </div>
+    <canvas id="travCanvas"></canvas>
+  </div>
+
+  <div class="block">
+    <div class="head">
+      <span class="title">Standing wave</span>
+      <span class="sub">— pattern stays put, just pulses</span>
+    </div>
+    <canvas id="standCanvas"></canvas>
+  </div>
+
+  <div class="legend">
+    <span><span class="dot" style="background: var(--node);"></span>Node — never moves</span>
+    <span><span class="dot" style="background: var(--antinode);"></span>Antinode — max swing</span>
+  </div>
+
+<script>
+(function() {
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function setup(canvas) {
+    var dpr = window.devicePixelRatio || 1;
+    var rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: rect.width, h: rect.height, el: canvas };
+  }
+
+  var trav = setup(document.getElementById('travCanvas'));
+  var stand = setup(document.getElementById('standCanvas'));
+
+  var k = 2 * Math.PI / 110;
+  var omega = 2.2;
+  var amp = 38;
+
+  function colors() {
+    return { axis: css('--axis'), wave: css('--wave'), node: css('--node'), antinode: css('--antinode') };
+  }
+
+  function drawAxis(s, c) {
+    s.ctx.strokeStyle = c.axis;
+    s.ctx.lineWidth = 1;
+    s.ctx.beginPath();
+    s.ctx.moveTo(0, s.h / 2);
+    s.ctx.lineTo(s.w, s.h / 2);
+    s.ctx.stroke();
+  }
+
+  function drawTraveling(t, c) {
+    var s = trav;
+    s.ctx.clearRect(0, 0, s.w, s.h);
+    drawAxis(s, c);
+    s.ctx.strokeStyle = c.wave;
+    s.ctx.lineWidth = 2.5;
+    s.ctx.beginPath();
+    for (var x = 0; x <= s.w; x += 2) {
+      var y = s.h / 2 - amp * Math.sin(k * x - omega * t);
+      if (x === 0) s.ctx.moveTo(x, y); else s.ctx.lineTo(x, y);
+    }
+    s.ctx.stroke();
+    var marker = s.w * 0.25;
+    var my = s.h / 2 - amp * Math.sin(k * marker - omega * t);
+    s.ctx.fillStyle = c.wave;
+    s.ctx.beginPath();
+    s.ctx.arc(marker, my, 5, 0, 2 * Math.PI);
+    s.ctx.fill();
+  }
+
+  function drawStanding(t, c) {
+    var s = stand;
+    s.ctx.clearRect(0, 0, s.w, s.h);
+    drawAxis(s, c);
+    var kk = 3 * Math.PI / s.w;
+    s.ctx.strokeStyle = c.wave;
+    s.ctx.lineWidth = 2.5;
+    s.ctx.beginPath();
+    for (var x = 0; x <= s.w; x += 2) {
+      var env = amp * Math.sin(kk * x);
+      var y = s.h / 2 - env * Math.cos(omega * t);
+      if (x === 0) s.ctx.moveTo(x, y); else s.ctx.lineTo(x, y);
+    }
+    s.ctx.stroke();
+
+    var nodes = [], antinodes = [];
+    for (var n = 0; n <= 3; n++) nodes.push(n * s.w / 3);
+    for (var a = 0; a < 3; a++) antinodes.push((a + 0.5) * s.w / 3);
+
+    s.ctx.fillStyle = c.node;
+    nodes.forEach(function(nx) {
+      s.ctx.beginPath();
+      s.ctx.arc(Math.min(Math.max(nx, 4), s.w - 4), s.h / 2, 5, 0, 2 * Math.PI);
+      s.ctx.fill();
+    });
+    s.ctx.fillStyle = c.antinode;
+    antinodes.forEach(function(ax) {
+      var env = amp * Math.sin(kk * ax);
+      var ay = s.h / 2 - env * Math.cos(omega * t);
+      s.ctx.beginPath();
+      s.ctx.arc(ax, ay, 5, 0, 2 * Math.PI);
+      s.ctx.fill();
+    });
+  }
+
+  var start = null;
+  function frame(ts) {
+    if (!start) start = ts;
+    var t = (ts - start) / 1000;
+    var c = colors();
+    drawTraveling(t, c);
+    drawStanding(t, c);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  var rt;
+  window.addEventListener('resize', function() {
+    clearTimeout(rt);
+    rt = setTimeout(function() {
+      trav = setup(document.getElementById('travCanvas'));
+      stand = setup(document.getElementById('standCanvas'));
+    }, 150);
+  });
+})();
+</script>
+</body>
+</html>
